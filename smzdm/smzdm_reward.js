@@ -47,6 +47,24 @@ async function requestReward(bot, endpoint) {
   return { ok: false, note: isNumeric ? `业务码 ${code}` : "缺少有效业务码" };
 }
 
+function rewardText(value) {
+  return typeof value === "string"
+    ? value.replace(/<[^>]*>/g, " ").replace(/[\s\x00-\x1f\x7f]+/g, " ")
+        .replace(/[<>]/g, "").trim().slice(0, 80)
+    : "";
+}
+
+function dailyRewardNote(daily) {
+  if (!daily.ok) return `失败：${daily.note}`;
+  if (daily.note) return daily.note;
+  const gift = daily.data?.normal_reward?.gift;
+  const title = rewardText(gift?.title);
+  const content = rewardText(gift?.content_str);
+  const subContent = rewardText(gift?.sub_content);
+  const details = [title, content, subContent].filter(Boolean).join(" · ");
+  return details || "检查完成";
+}
+
 async function checkStreakReward(bot) {
   const view = await requestReward(bot, "show_view_v2");
   if (!view.ok || view.note) return { ok: view.ok, note: `查询${view.ok ? "：" : "失败："}${view.note}` };
@@ -59,7 +77,7 @@ async function checkStreakReward(bot) {
   if (![true, 1, "true", "1"].includes(eligible)) return { ok: false, note: "查询回执缺少有效领取状态" };
 
   const claim = await requestReward(bot, "extra_reward");
-  return { ok: claim.ok, note: claim.ok ? claim.note || "已领取" : `领取失败：${claim.note}` };
+  return { ok: claim.ok, note: claim.ok ? claim.note || rewardText(claim.data?.title) || "已领取" : `领取失败：${claim.note}` };
 }
 
 export async function run(ctx) {
@@ -74,9 +92,7 @@ export async function run(ctx) {
     const bot = new SmzdmClient(ctx, acc.cookie, acc.sk);
     const daily = await requestReward(bot, "all_reward");
     const streak = await checkStreakReward(bot);
-    const dailyNote = daily.ok
-      ? daily.note || (daily.data?.normal_reward?.gift ? "已领取" : "检查完成")
-      : `失败：${daily.note}`;
+    const dailyNote = dailyRewardNote(daily);
     ok = ok && daily.ok && streak.ok;
     lines.push(`账号#${acc.index}: 每日奖励 ${dailyNote} | 连签奖励 ${streak.note}`);
   }

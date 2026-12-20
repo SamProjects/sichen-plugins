@@ -252,7 +252,7 @@ test("每日奖励异常后继续查领连签奖励和处理其余账号", async
   const outcomes = [
     response({error_code: "-17", error_msg: "private-daily"}),
     streakView("1"),
-    response({error_code: 0, data: {title: "private-reward"}}),
+    response({error_code: 0, data: {title: "连签奖励到账"}}),
     response({error_code: 123, error_msg: "今日奖励已领取"}),
     response({}, 503)
   ];
@@ -263,7 +263,7 @@ test("每日奖励异常后继续查领连签奖励和处理其余账号", async
   const result = await reward(ctx);
   assert.equal(result.ok, false);
   assert.deepEqual(calls, ["all_reward", "show_view_v2", "extra_reward", "all_reward", "show_view_v2"]);
-  assert.match(result.details, /账号#1: 每日奖励 失败：业务码 -17 \| 连签奖励 已领取/);
+  assert.match(result.details, /账号#1: 每日奖励 失败：业务码 -17 \| 连签奖励 连签奖励到账/);
   assert.match(result.details, /账号#2: 每日奖励 已领取 \| 连签奖励 查询失败：HTTP 503/);
   assert.doesNotMatch(result.details, /private-/);
 });
@@ -300,4 +300,24 @@ test("每日 JSON 异常和连签领取异常独立保留且不重试", async ()
   assert.deepEqual(calls, ["all_reward", "show_view_v2", "extra_reward"]);
   assert.match(result.details, /每日奖励 失败：JSON 解析失败 \| 连签奖励 领取失败：请求异常/);
   assert.doesNotMatch(result.details, /private-/);
+});
+
+test("每日和连签奖励保留限长的成功详情", async () => {
+  const gift = {title: "<b>签到金币</b>", content_str: "10 枚\n金币", sub_content: "额".repeat(100)};
+  const result = await reward(context(
+    response({error_code: 0, data: {normal_reward: {gift}}}),
+    streakView(true),
+    response({error_code: 0, data: {title: "<i>连签金币</i>\r到账"}})
+  ));
+  assert.equal(result.ok, true);
+  assert.equal(result.details, `账号#1: 每日奖励 签到金币 · 10 枚 金币 · ${"额".repeat(80)} | 连签奖励 连签金币 到账`);
+});
+
+test("空的每日奖励详情不表示已经领取", async () => {
+  const result = await reward(context(
+    response({error_code: 0, data: {normal_reward: {gift: {}}}}), streakView(false)
+  ));
+  assert.equal(result.ok, true);
+  assert.match(result.details, /每日奖励 检查完成/);
+  assert.doesNotMatch(result.details, /已领取/);
 });
