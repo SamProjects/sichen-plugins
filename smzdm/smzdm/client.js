@@ -88,7 +88,6 @@ export class SmzdmClient {
     return {
       Accept: "*/*",
       "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-      Connection: "keep-alive",
       Cookie: this.cookies,
       Referer: "https://m.smzdm.com/",
       "User-Agent":
