@@ -240,3 +240,64 @@ test("越秀会忽略抓包中的 Host，保留签到 URL 和凭证头", async (
   };
   assert.equal((await run(ctx)).ok, true);
 });
+
+const streakView = (eligible) => response({error_code: "0", data: {rows: [
+  {cell_type: "18001", cell_data: {checkin_continue: {continue_checkin_reward_show: eligible}}}
+]}});
+
+test("每日奖励异常后继续查领连签奖励和处理其余账号", async () => {
+  const ctx = context();
+  ctx.account.cookie = "sess=a&sess=b";
+  const calls = [];
+  const outcomes = [
+    response({error_code: "-17", error_msg: "private-daily"}),
+    streakView("1"),
+    response({error_code: 0, data: {title: "private-reward"}}),
+    response({error_code: 123, error_msg: "今日奖励已领取"}),
+    response({}, 503)
+  ];
+  ctx.http.post = async (url) => {
+    calls.push(url.split("/").at(-1));
+    return outcomes.shift();
+  };
+  const result = await reward(ctx);
+  assert.equal(result.ok, false);
+  assert.deepEqual(calls, ["all_reward", "show_view_v2", "extra_reward", "all_reward", "show_view_v2"]);
+  assert.match(result.details, /账号#1: 每日奖励 失败：业务码 -17 \| 连签奖励 已领取/);
+  assert.match(result.details, /账号#2: 每日奖励 已领取 \| 连签奖励 查询失败：HTTP 503/);
+  assert.doesNotMatch(result.details, /private-/);
+});
+
+for (const eligible of [false, 0, "false", "0"]) {
+  test(`连签状态 ${typeof eligible} ${eligible} 时不发起领取`, async () => {
+    const ctx = context();
+    const calls = [];
+    ctx.http.post = async (url) => {
+      calls.push(url.split("/").at(-1));
+      return url.endsWith("/all_reward")
+        ? response({error_code: 1, error_msg: "暂无可领取奖励"})
+        : streakView(eligible);
+    };
+    const result = await reward(ctx);
+    assert.equal(result.ok, true);
+    assert.deepEqual(calls, ["all_reward", "show_view_v2"]);
+    assert.match(result.details, /每日奖励 暂无可领奖励 \| 连签奖励 暂无可领奖励/);
+  });
+}
+
+test("每日 JSON 异常和连签领取异常独立保留且不重试", async () => {
+  const ctx = context();
+  const calls = [];
+  ctx.http.post = async (url) => {
+    const endpoint = url.split("/").at(-1);
+    calls.push(endpoint);
+    if (endpoint === "all_reward") return {ok: true, status: 200, json() { throw Error("private-json"); }};
+    if (endpoint === "show_view_v2") return streakView(true);
+    throw Error("private-network");
+  };
+  const result = await reward(ctx);
+  assert.equal(result.ok, false);
+  assert.deepEqual(calls, ["all_reward", "show_view_v2", "extra_reward"]);
+  assert.match(result.details, /每日奖励 失败：JSON 解析失败 \| 连签奖励 领取失败：请求异常/);
+  assert.doesNotMatch(result.details, /private-/);
+});

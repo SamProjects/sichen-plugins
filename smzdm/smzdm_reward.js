@@ -8,6 +8,60 @@
 
 import { SmzdmClient, getAccounts } from "./smzdm/client.js";
 
+const rewardEndpoint = "https://user-api.smzdm.com/checkin/";
+const knownRewardMessages = new Map([
+  ["已领取", "已领取"],
+  ["奖励已领取", "已领取"],
+  ["今日奖励已领取", "已领取"],
+  ["您已领取过该奖励", "已领取"],
+  ["暂无可领奖励", "暂无可领奖励"],
+  ["暂无可领取奖励", "暂无可领奖励"],
+  ["今日暂无可领奖励", "暂无可领奖励"],
+]);
+
+async function requestReward(bot, endpoint) {
+  let response;
+  try {
+    response = await bot.postApp(rewardEndpoint + endpoint);
+  } catch {
+    return { ok: false, note: "请求异常" };
+  }
+  if (!response.ok) return { ok: false, note: `HTTP ${response.status}` };
+
+  let payload;
+  try {
+    payload = response.json();
+  } catch {
+    return { ok: false, note: "JSON 解析失败" };
+  }
+  if ([0, "0"].includes(payload?.error_code)) return { ok: true, data: payload.data };
+
+  const known = typeof payload?.error_msg === "string"
+    ? knownRewardMessages.get(payload.error_msg.trim())
+    : undefined;
+  if (known) return { ok: true, note: known };
+
+  const code = payload?.error_code;
+  const isNumeric = Number.isSafeInteger(code) ||
+    (typeof code === "string" && /^-?\d{1,15}$/.test(code));
+  return { ok: false, note: isNumeric ? `业务码 ${code}` : "缺少有效业务码" };
+}
+
+async function checkStreakReward(bot) {
+  const view = await requestReward(bot, "show_view_v2");
+  if (!view.ok || view.note) return { ok: view.ok, note: `查询${view.ok ? "：" : "失败："}${view.note}` };
+  const rows = view.data?.rows;
+  if (!Array.isArray(rows)) return { ok: false, note: "查询回执缺少有效奖励列表" };
+  const card = rows.find((item) => String(item?.cell_type) === "18001");
+  if (!card) return { ok: true, note: "暂无可领奖励" };
+  const eligible = card?.cell_data?.checkin_continue?.continue_checkin_reward_show;
+  if ([false, 0, "false", "0"].includes(eligible)) return { ok: true, note: "暂无可领奖励" };
+  if (![true, 1, "true", "1"].includes(eligible)) return { ok: false, note: "查询回执缺少有效领取状态" };
+
+  const claim = await requestReward(bot, "extra_reward");
+  return { ok: claim.ok, note: claim.ok ? claim.note || "已领取" : `领取失败：${claim.note}` };
+}
+
 export async function run(ctx) {
   const accounts = getAccounts(ctx);
   if (!accounts.length) {
@@ -18,59 +72,13 @@ export async function run(ctx) {
   const lines = [];
   for (const acc of accounts) {
     const bot = new SmzdmClient(ctx, acc.cookie, acc.sk);
-    const parts = [];
-
-    // 1. 每日全部奖励 (all_reward)
-    const r1 = await bot.postApp("https://user-api.smzdm.com/checkin/all_reward");
-    if (!r1.ok) {
-      ok = false;
-      lines.push(`账号#${acc.index}: 奖励请求失败 (HTTP ${r1.status})`);
-      continue;
-    } else {
-      const j1 = r1.json();
-      if (![0, "0"].includes(j1?.error_code)) {
-        ok = false;
-        lines.push(`账号#${acc.index}: 奖励接口返回异常`);
-        continue;
-      }
-      if (Number(j1.error_code) === 0 && j1.data?.normal_reward?.gift) {
-        const g = j1.data.normal_reward.gift;
-        const msg = g.title
-          ? `${g.title}: ${g.content_str}`
-          : `${g.content_str || ""}: ${g.sub_content || ""}`;
-        if (msg.trim()) parts.push(msg.trim());
-      }
-    }
-
-    // 2. 检查连续签到额外奖励 (show_view_v2 -> extra_reward)
-    const r2 = await bot.postApp("https://user-api.smzdm.com/checkin/show_view_v2");
-    if (!r2.ok) {
-      ok = false;
-      lines.push(`账号#${acc.index}: 奖励请求失败 (HTTP ${r2.status})`);
-      continue;
-    } else {
-      const j2 = r2.json();
-      if (![0, "0"].includes(j2?.error_code)) {
-        ok = false;
-        lines.push(`账号#${acc.index}: 奖励接口返回异常`);
-        continue;
-      }
-      const rows = j2.data?.rows || [];
-      const card = rows.find((item) => String(item.cell_type) === "18001");
-      const canClaim = card?.cell_data?.checkin_continue?.continue_checkin_reward_show;
-      if (canClaim) {
-        const r3 = await bot.postApp("https://user-api.smzdm.com/checkin/extra_reward");
-        const j3 = r3.ok && r3.json();
-        if (!j3 || ![0, "0"].includes(j3.error_code)) {
-          ok = false;
-          lines.push(`账号#${acc.index}: 领取连签奖励失败`);
-          continue;
-        }
-        parts.push(`连签额外奖励: ${j3.data?.title || "已领取"}`);
-      }
-    }
-
-    lines.push(`账号#${acc.index}: ${parts.length ? parts.join(" | ") : "今日暂无可领奖励"}`);
+    const daily = await requestReward(bot, "all_reward");
+    const streak = await checkStreakReward(bot);
+    const dailyNote = daily.ok
+      ? daily.note || (daily.data?.normal_reward?.gift ? "已领取" : "检查完成")
+      : `失败：${daily.note}`;
+    ok = ok && daily.ok && streak.ok;
+    lines.push(`账号#${acc.index}: 每日奖励 ${dailyNote} | 连签奖励 ${streak.note}`);
   }
 
   return {
