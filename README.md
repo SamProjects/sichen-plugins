@@ -2,7 +2,7 @@
 
 开发新插件请阅读 [插件开发指南](DEVELOPMENT.md)，包含离线示例、接口约定、多账号缓存和回归测试。
 
-[司辰面板](https://github.com/SamProjects/checkin-hub-rs) 社区插件仓库，按文件夹分类，支持在面板中**按需勾选订阅**与后期增量添加。
+[司辰面板](https://github.com/SamProjects/sichen) 社区插件仓库，按文件夹分类，支持在面板中**按需勾选订阅**与后期增量添加。
 
 ## 插件访问的域名
 
@@ -100,6 +100,6 @@
 
 已有订阅请保留原地址，避免改变定时任务引用的插件路径。
 
-1. 在 Web UI **订阅管理 → 添加订阅** 填入：`https://github.com/SamProjects/checkin-hub-rs-plugins`。
+1. 在 Web UI **订阅管理 → 添加订阅** 填入：`https://github.com/SamProjects/sichen-plugins`。
 2. 点击 **扫描插件**，勾选你需要的插件文件夹后点击 **保存并同步**。
 3. 后期想增加或取消其他插件，点击该订阅行的 **选择插件** 重新勾选即可。
