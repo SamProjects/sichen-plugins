@@ -1,8 +1,8 @@
-# checkin-hub-rs-plugins
+# 司辰面板 · 官方插件库
 
 开发新插件请阅读 [插件开发指南](DEVELOPMENT.md)，包含离线示例、接口约定、多账号缓存和回归测试。
 
-[checkin-hub-rs](https://github.com/SamProjects/checkin-hub-rs) 统一社区签到插件仓库，按文件夹分类，支持在面板中**按需勾选订阅**与后期增量添加。
+[司辰面板](https://github.com/SamProjects/checkin-hub-rs) 社区插件仓库，按文件夹分类，支持在面板中**按需勾选订阅**与后期增量添加。
 
 ## 插件访问的域名
 
@@ -22,7 +22,7 @@
 | `v2ex/` | [V2EX](https://www.v2ex.com/mission/daily) | `V2EX_COOKIE` | 每日领取登录奖励 |
 | `nodeseek/` | [NodeSeek](https://www.nodeseek.com/board) | `NODESEEK_COOKIE` | 每日随机签到领鸡腿 |
 
-> **多账号通用说明**：所有插件均支持多账号，在 `checkin-hub-rs` Web UI「环境变量」中直接**新建多条同名变量**（或用 `&` / 换行分隔）即可。
+> **多账号通用说明**：所有插件均支持多账号，在司辰面板「环境变量」中直接**新建多条同名变量**（或用 `&` / 换行分隔）即可。
 
 ---
 
@@ -97,6 +97,8 @@
 3. **头部元信息**：在任务脚本顶部通过注释声明 `@name`、`@title`、`@cron`、`@fields`。
 
 ## 使用方法（需 checkin-hub-rs v0.1.7+）
+
+已有订阅请保留原地址，避免改变定时任务引用的插件路径。
 
 1. 在 Web UI **订阅管理 → 添加订阅** 填入：`https://github.com/SamProjects/checkin-hub-rs-plugins`。
 2. 点击 **扫描插件**，勾选你需要的插件文件夹后点击 **保存并同步**。
