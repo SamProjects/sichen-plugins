@@ -321,3 +321,18 @@ test("空的每日奖励详情不表示已经领取", async () => {
   assert.match(result.details, /每日奖励 检查完成/);
   assert.doesNotMatch(result.details, /已领取/);
 });
+
+test("每日领奖业务码 4 按明确回执区分，未知信息不外传", async () => {
+  for (const [error_code, error_msg, ok, note] of [
+    [4, " 今日奖励已领取！ ", true, /每日奖励 已领取/],
+    ["4", "请先签到。", false, /业务码 4（请先完成今日签到再领奖/],
+    [4, "已领取失败 private-cookie", false, /业务码 4（领取结果未确认/],
+    ["4", undefined, false, /业务码 4（领取结果未确认/],
+  ]) {
+    const result = await reward(context(response({error_code, error_msg}), streakView(false)));
+    assert.equal(result.ok, ok);
+    assert.match(result.details, note);
+    assert.match(result.details, /连签奖励 暂无可领奖励/);
+    assert.doesNotMatch(result.details, /private-cookie/);
+  }
+});

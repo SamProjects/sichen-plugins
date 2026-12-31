@@ -4,12 +4,14 @@
 // @fields  SMZDM_COOKIE, SMZDM_SK, ANDROID_COOKIE, SK
 // @domains user-api.smzdm.com
 // @url     https://www.smzdm.com/
-// @guide   复用 SMZDM_COOKIE（可选 SMZDM_SK），无需重复配置。
+// @guide   复用 SMZDM_COOKIE（可选 SMZDM_SK），请安排在每日签到完成后运行。
 
 import { SmzdmClient, getAccounts } from "./smzdm/client.js";
 
 const rewardEndpoint = "https://user-api.smzdm.com/checkin/";
 const knownRewardMessages = new Map([
+  ["今日已领取", "已领取"],
+  ["您已领取过该奖励了", "已领取"],
   ["已领取", "已领取"],
   ["奖励已领取", "已领取"],
   ["今日奖励已领取", "已领取"],
@@ -36,12 +38,20 @@ async function requestReward(bot, endpoint) {
   }
   if ([0, "0"].includes(payload?.error_code)) return { ok: true, data: payload.data };
 
-  const known = typeof payload?.error_msg === "string"
-    ? knownRewardMessages.get(payload.error_msg.trim())
-    : undefined;
+  const message = typeof payload?.error_msg === "string"
+    ? payload.error_msg.trim().replace(/[。！!~～]+$/, "").trim()
+    : "";
+  const known = knownRewardMessages.get(message);
   if (known) return { ok: true, note: known };
 
   const code = payload?.error_code;
+  if (endpoint === "all_reward" && (code === 4 || code === "4")) {
+    // 只输出可识别的原因，不把服务端原文带入通知。
+    const hint = ["今日未签到", "请先签到", "您今天还未签到"].includes(message)
+      ? "请先完成今日签到再领奖"
+      : "领取结果未确认，请在 App 核对今日签到和领奖记录";
+    return { ok: false, note: `业务码 4（${hint}）` };
+  }
   const isNumeric = Number.isSafeInteger(code) ||
     (typeof code === "string" && /^-?\d{1,15}$/.test(code));
   return { ok: false, note: isNumeric ? `业务码 ${code}` : "缺少有效业务码" };
