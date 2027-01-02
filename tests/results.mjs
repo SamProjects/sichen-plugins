@@ -336,3 +336,35 @@ test("每日领奖业务码 4 按明确回执区分，未知信息不外传", as
     assert.doesNotMatch(result.details, /private-cookie/);
   }
 });
+
+test("每日领奖业务码 4 显示简短中文原因，过滤敏感或缺失的说明", async () => {
+  for (const [fields, expected] of [
+    [{error_msg: "活动已结束！"}, "接口提示：活动已结束"],
+    [{error_msg: "", msg: "请明天再来"}, "接口提示：请明天再来"],
+    [{message: "今日奖励已领取"}, "每日奖励 已领取"],
+    [{error_msg: "领取失败，账号张三"}, "接口说明已隐藏"],
+    [{error_msg: "签到失败 token=secret"}, "接口说明已隐藏"],
+    [{}, "接口未返回错误说明"],
+  ]) {
+    const result = await reward(context(response({error_code: 4, ...fields}), streakView(false)));
+    assert.equal(result.ok, expected === "每日奖励 已领取");
+    assert.ok((result.ok ? result.details : result.diagnostics).includes(expected));
+    assert.doesNotMatch(result.diagnostics, /张三|secret/);
+    assert.doesNotMatch(result.details, /张三|secret/);
+  }
+});
+
+test("面板日志记录领奖判定过程，通知不带调试字段", async () => {
+  for (const eligible of [false, true]) {
+    const ctx = context(response({error_code: 4, error_msg: "活动已结束",
+      data: {normal_reward: {gift: {title: "private-gift"}}}}),
+      streakView(eligible), response({error_code: 0, data: {title: "到账"}}));
+    const result = await reward(ctx);
+    assert.equal(result.ok, false);
+    assert.match(result.diagnostics, /all_reward .*HTTP 200 error_code=4 data=有 gift=有 说明字段=error_msg.*活动已结束/);
+    assert.match(result.diagnostics, /show_view_v2.*\nrows=1 连签卡片18001=有/);
+    assert.match(result.diagnostics, eligible ? /show=true\nextra_reward / : /show=false\n跳过连签领取/);
+    assert.doesNotMatch(result.diagnostics, /private-gift|demo/);
+    assert.doesNotMatch(result.details, /all_reward|show_view|HTTP 200|活动已结束/);
+  }
+});
